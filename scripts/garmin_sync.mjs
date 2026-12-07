@@ -167,11 +167,15 @@ if (changed || !prev.updated) {
 } else console.log('No changes.');
 for (const l of log) console.log(l.status, l.path); // statuses only: reply bodies stay inside the encrypted file
 
-/** First file in a ZIP (stored or deflated). */
+/** First file in a ZIP (stored or deflated); sizes come from the central directory. */
 function unzipFirst(buf) {
-  if (buf.readUInt32LE(0) !== 0x04034b50) throw new Error('not a zip');
-  const method = buf.readUInt16LE(8), csize = buf.readUInt32LE(18), nlen = buf.readUInt16LE(26), xlen = buf.readUInt16LE(28);
-  const start = 30 + nlen + xlen, data = buf.subarray(start, start + csize);
+  let e = buf.length - 22;
+  while (e >= 0 && buf.readUInt32LE(e) !== 0x06054b50) e--;
+  if (e < 0) throw new Error('no zip directory');
+  const cd = buf.readUInt32LE(e + 16);
+  if (buf.readUInt32LE(cd) !== 0x02014b50) throw new Error('bad zip directory');
+  const method = buf.readUInt16LE(cd + 10), csize = buf.readUInt32LE(cd + 20), lho = buf.readUInt32LE(cd + 42);
+  const start = lho + 30 + buf.readUInt16LE(lho + 26) + buf.readUInt16LE(lho + 28), data = buf.subarray(start, start + csize);
   return method === 8 ? inflateRawSync(data) : data;
 }
 /** "set" messages (global 225) from a FIT file: type (1 = active), reps, kg, exercise category, workout step. */
