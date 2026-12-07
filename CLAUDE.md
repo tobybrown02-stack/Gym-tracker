@@ -503,6 +503,20 @@ then enter it in the app (the app saves it even when decryption fails). The
 job's "Rebuild GitHub Pages" step now sleeps 15 s first: once it rebuilt the
 previous commit, so new data wasn't published. A scheduled run on 11 Nov was
 cancelled by GitHub (no runner for 15 min, no logs): not an app fault.
+Watch workouts (Dec 2026 probe; manual run with input `probe_sets`, prints only
+counts/field names to the public log): with the personal key,
+`/activity-service/activity/{id}/exerciseSets` and `/splits` are 404;
+`/details` is 200 but only HR/time/Body Battery series; **the original file
+works**: `/download-service/files/activity/{id}` with `Accept: */*` (other
+Accept values give 406) returns a ZIP with the FIT file. `unzipFirst()` +
+`fitSets()` in `garmin_sync.mjs` read FIT "set" messages (global 225: type,
+reps, weight/16 kg, category, workout step index). The owner's recent
+strength activities have just 1 set record, because they start a strength
+activity and never press the button between sets. Pushing workouts to the
+watch is possible via the freddy connector in Claude chats (Garmin strength
+steps with reps + weight); doing it from the app would need the phone to hand
+its plan to the GitHub job (e.g. a GitHub token in the app). Discussed with
+the owner, not built.
 First real run (30 Oct 2026): token, daily summary, sleep (incl. stages) and
 activities all 200. HRV 200 but `lastNightAvg`/`baseline` null, status "NONE",
 feedback "ONBOARDING" (Garmin needs ~3 weeks of nights). Training Readiness
