@@ -173,12 +173,13 @@ if (process.env.PROBE_SETS === 'true' && token) {
   const strength = actList.filter((a) => /strength/i.test(a.type)).slice(-3).reverse();
   console.log(`probe: ${strength.length} recent strength activities found (of ${actList.length} activities)`);
   const shape = (o, depth = 0) => (o && typeof o === 'object' && depth < 3 ? (Array.isArray(o) ? `[${o.length}× ${o.length ? shape(o[0], depth + 1) : ''}]` : `{${Object.keys(o).slice(0, 25).map((k) => (o[k] && typeof o[k] === 'object' ? `${k}:${shape(o[k], depth + 1)}` : k)).join(', ')}}`) : typeof o);
-  for (const a of strength.slice(0, 2)) {
-    for (const path of [`/activity-service/activity/${a.id}/exerciseSets`, `/activity-service/activity/${a.id}`]) {
+  for (const a of strength.slice(0, 1)) {
+    for (const path of [`/activity-service/activity/${a.id}/exerciseSets`, `/activity-service/activity/${a.id}/splits`, `/activity-service/activity/${a.id}/details`, `/download-service/files/activity/${a.id}`, `/download-service/export/fit/activity/${a.id}`]) {
       const r = await fetch(API + path, { headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' } });
-      const text = await r.text();
+      const buf = Buffer.from(await r.arrayBuffer()), text = buf.toString('utf8');
       let j = null; try { j = JSON.parse(text); } catch { /* not JSON */ }
-      console.log(`probe ${r.status} ${path.replace(String(a.id), '<id>')} (${a.mins} min activity on ${a.date.slice(0, 7)}) shape: ${j ? shape(j) : `${text.length} bytes non-JSON`}`);
+      const zip = buf[0] === 0x50 && buf[1] === 0x4b, fit = buf.slice(8, 12).toString() === '.FIT';
+      console.log(`probe ${r.status} ${path.replace(String(a.id), '<id>')} ${r.headers.get('content-type') || ''} (${a.mins} min activity on ${a.date.slice(0, 7)}) ${j ? `shape: ${shape(j)}` : `${buf.length} bytes${zip ? ' ZIP' : fit ? ' FIT' : ''}`}`);
       if (j?.exerciseSets) {
         const sets = j.exerciseSets, active = sets.filter((x) => x.setType === 'ACTIVE');
         console.log(`probe sets: ${sets.length} total, ${active.length} active, with reps: ${active.filter((x) => x.repetitionCount != null).length}, with weight: ${active.filter((x) => x.weight != null && x.weight > 0).length}, with exercise names: ${active.filter((x) => x.exercises?.length).length}`);
