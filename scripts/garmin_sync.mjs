@@ -5,6 +5,7 @@
 // Node 20+, no dependencies (built-in fetch and WebCrypto).
 import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import { webcrypto as crypto } from 'node:crypto';
+import { inflateRawSync } from 'node:zlib';
 
 const API = 'https://personal.connectapi.garmin.com';
 const TOKEN_URL = `${API}/personalapitoken-service/personal-api/personal-api-key/token`;
@@ -166,6 +167,41 @@ if (changed || !prev.updated) {
 } else console.log('No changes.');
 for (const l of log) console.log(l.status, l.path); // statuses only: reply bodies stay inside the encrypted file
 
+/** First file in a ZIP (stored or deflated). */
+function unzipFirst(buf) {
+  if (buf.readUInt32LE(0) !== 0x04034b50) throw new Error('not a zip');
+  const method = buf.readUInt16LE(8), csize = buf.readUInt32LE(18), nlen = buf.readUInt16LE(26), xlen = buf.readUInt16LE(28);
+  const start = 30 + nlen + xlen, data = buf.subarray(start, start + csize);
+  return method === 8 ? inflateRawSync(data) : data;
+}
+/** "set" messages (global 225) from a FIT file: type (1 = active), reps, kg, exercise category, workout step. */
+function fitSets(f) {
+  const hs = f[0], end = hs + f.readUInt32LE(4), defs = {}, out = [];
+  let p = hs;
+  while (p < end) {
+    const h = f[p++];
+    if (h & 0x80) { const d = defs[(h >> 5) & 3]; p += d.size; continue; } // compressed-timestamp data
+    const local = h & 15;
+    if (h & 0x40) {
+      const big = f[p + 1] === 1, gnum = big ? f.readUInt16BE(p + 2) : f.readUInt16LE(p + 2), n = f[p + 4];
+      p += 5; const fields = []; let size = 0;
+      for (let i = 0; i < n; i++) { fields.push({ num: f[p], size: f[p + 1], off: size }); size += f[p + 1]; p += 3; }
+      if (h & 0x20) { const nd = f[p++]; for (let i = 0; i < nd; i++) { size += f[p + 1]; p += 3; } }
+      defs[local] = { gnum, big, fields, size };
+      continue;
+    }
+    const d = defs[local];
+    if (!d) throw new Error('data before definition');
+    if (d.gnum === 225) {
+      const rd = (num, bytes) => { const fl = d.fields.find((x) => x.num === num); if (!fl) return null; const o = p + fl.off; const v = bytes === 1 ? f[o] : d.big ? f.readUInt16BE(o) : f.readUInt16LE(o); return v === (bytes === 1 ? 0xff : 0xffff) ? null : v; };
+      const w = rd(4, 2);
+      out.push({ type: rd(5, 1), reps: rd(3, 2), kg: w == null ? null : w / 16, cat: rd(7, 2), step: rd(11, 2) });
+    }
+    p += d.size;
+  }
+  return out;
+}
+
 // ----- One-off probe (manual run with "probe_sets"): can the personal key read the
 // sets of a watch strength workout? Prints only statuses, counts and field NAMES
 // to the public log, never values. -----
@@ -180,6 +216,13 @@ if (process.env.PROBE_SETS === 'true' && token) {
       let j = null; try { j = JSON.parse(text); } catch { /* not JSON */ }
       const zip = buf[0] === 0x50 && buf[1] === 0x4b, fit = buf.slice(8, 12).toString() === '.FIT';
       console.log(`probe ${r.status} ${path.replace(String(a.id), '<id>')} [Accept ${accept}] ${r.headers.get('content-type') || ''} (${a.mins} min activity on ${a.date.slice(0, 7)}) ${j ? `shape: ${shape(j)}` : `${buf.length} bytes${zip ? ' ZIP' : fit ? ' FIT' : ''}`}`);
+      if (zip) {
+        try {
+          const fitBuf = unzipFirst(buf), sets = fitSets(fitBuf);
+          const active = sets.filter((x) => x.type === 1);
+          console.log(`probe FIT: ${fitBuf.length} bytes, ${sets.length} set records, ${active.length} active; with reps ${active.filter((x) => x.reps != null).length}, with weight ${active.filter((x) => x.kg != null).length}, with exercise category ${active.filter((x) => x.cat != null).length}, with workout step ${active.filter((x) => x.step != null).length}`);
+        } catch (e) { console.log(`probe FIT parse failed: ${e.message}`); }
+      }
       if (j?.metricDescriptors) console.log(`probe details metrics: ${j.metricDescriptors.map((m) => m.key).join(', ')}`);
       if (j?.exerciseSets) {
         const sets = j.exerciseSets, active = sets.filter((x) => x.setType === 'ACTIVE');
