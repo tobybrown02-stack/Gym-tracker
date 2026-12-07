@@ -165,4 +165,26 @@ if (changed || !prev.updated) {
   console.log(`Saved ${Object.keys(days).length} days (from ${from}).`);
 } else console.log('No changes.');
 for (const l of log) console.log(l.status, l.path); // statuses only: reply bodies stay inside the encrypted file
+
+// ----- One-off probe (manual run with "probe_sets"): can the personal key read the
+// sets of a watch strength workout? Prints only statuses, counts and field NAMES
+// to the public log, never values. -----
+if (process.env.PROBE_SETS === 'true' && token) {
+  const strength = actList.filter((a) => /strength/i.test(a.type)).slice(-3).reverse();
+  console.log(`probe: ${strength.length} recent strength activities found (of ${actList.length} activities)`);
+  const shape = (o, depth = 0) => (o && typeof o === 'object' && depth < 3 ? (Array.isArray(o) ? `[${o.length}× ${o.length ? shape(o[0], depth + 1) : ''}]` : `{${Object.keys(o).slice(0, 25).map((k) => (o[k] && typeof o[k] === 'object' ? `${k}:${shape(o[k], depth + 1)}` : k)).join(', ')}}`) : typeof o);
+  for (const a of strength.slice(0, 2)) {
+    for (const path of [`/activity-service/activity/${a.id}/exerciseSets`, `/activity-service/activity/${a.id}`]) {
+      const r = await fetch(API + path, { headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' } });
+      const text = await r.text();
+      let j = null; try { j = JSON.parse(text); } catch { /* not JSON */ }
+      console.log(`probe ${r.status} ${path.replace(String(a.id), '<id>')} (${a.mins} min activity on ${a.date.slice(0, 7)}) shape: ${j ? shape(j) : `${text.length} bytes non-JSON`}`);
+      if (j?.exerciseSets) {
+        const sets = j.exerciseSets, active = sets.filter((x) => x.setType === 'ACTIVE');
+        console.log(`probe sets: ${sets.length} total, ${active.length} active, with reps: ${active.filter((x) => x.repetitionCount != null).length}, with weight: ${active.filter((x) => x.weight != null && x.weight > 0).length}, with exercise names: ${active.filter((x) => x.exercises?.length).length}`);
+      }
+      await sleep(300);
+    }
+  }
+}
 if (error) process.exitCode = 1;

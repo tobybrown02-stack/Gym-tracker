@@ -7,6 +7,11 @@ on:
   schedule:
     - cron: '41 4-22/2 * * *' # every 2 hours, early morning to late evening (UTC)
   workflow_dispatch:
+    inputs:
+      probe_sets:
+        description: 'Test: can the key read the sets of watch strength workouts? (prints only counts and field names)'
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -29,6 +34,7 @@ jobs:
         env:
           GARMIN_API_KEY: ${{ secrets.GARMIN_API_KEY }}
           GARMIN_PASSPHRASE: ${{ secrets.GARMIN_PASSPHRASE }}
+          PROBE_SETS: ${{ inputs.probe_sets }}
         run: node scripts/garmin_sync.mjs
 
       - name: Commit encrypted data
