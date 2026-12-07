@@ -218,7 +218,13 @@ if (process.env.PROBE_UPLOAD === 'true' && token) {
   const sport = { sportTypeId: 5, sportTypeKey: 'strength_training' };
   const step = (order, reps, kg) => ({ type: 'ExecutableStepDTO', stepOrder: order, stepType: { stepTypeId: 3, stepTypeKey: 'interval' }, endCondition: { conditionTypeId: 10, conditionTypeKey: 'reps' }, endConditionValue: reps, category: 'BENCH_PRESS', exerciseName: 'BENCH_PRESS', weightValue: kg, weightUnit: { unitId: 8, unitKey: 'kilogram', factor: 1000 }, description: 'Chest Press Machine' });
   const wo = { workoutName: 'Overload test (deleting)', description: 'Test from the Overload app job: deleted straight away.', sportType: sport, workoutSegments: [{ segmentOrder: 1, sportType: sport, workoutSteps: [step(1, 10, 60), { type: 'ExecutableStepDTO', stepOrder: 2, stepType: { stepTypeId: 5, stepTypeKey: 'rest' }, endCondition: { conditionTypeId: 2, conditionTypeKey: 'time' }, endConditionValue: 90 }, step(3, 10, 60)] }] };
-  const made = await send('POST', '/workout-service/workout', wo);
+  await send('GET', '/workout-service/workouts?start=0&limit=1');
+  await send('GET', `/workout-service/schedule?startDate=${today}&endDate=${addDays(today, 7)}`);
+  await send('GET', `/calendar-service/year/${today.slice(0, 4)}/month/${Number(today.slice(5, 7)) - 1}`);
+  let made = await send('POST', '/workout-service/workout', wo);
+  if (!made.j?.workoutId) made = await send('POST', '/workout-service/workouts', wo);
+  if (!made.j?.workoutId) made = await send('POST', '/training-api/workout', wo);
+  if (!made.j?.workoutId) made = await send('POST', '/training-api/workout/v2', wo);
   const id = made.j?.workoutId;
   if (id) {
     const got = await send('GET', `/workout-service/workout/${id}`);
