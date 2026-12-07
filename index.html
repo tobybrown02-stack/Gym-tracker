@@ -1110,7 +1110,7 @@ function todayView() {
     }
     html += `</section>`;
     html += todayTiles(today);
-    if (tabOn('home')) html += readinessHtml(today);
+    html += readinessHtml(today); // Garmin advice before training, even with the Today tab off (owner asked)
     const lastWeek = addDays(weekStart(today), -7);
     if (dow(today) <= 1 && !snoozed(`recap-${lastWeek}`)) html += recapHtml(lastWeek, true); // Monday & Tuesday
 

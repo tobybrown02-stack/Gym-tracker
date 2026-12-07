@@ -163,8 +163,10 @@ workouts, plan and calendar. Header sliders button → `tabsModal()`: switch
 any tab off (`state.settings.tabs = {view: false}`; missing = on; Train is
 always on). `tabVisible(v)` = on (+ Garmin set up for Today); `render()`
 hides nav buttons and falls back to Train. Hidden tabs keep their data. With
-Food off the Train tab drops the weight/calorie tiles; with Today off it drops
-the readiness card. The owner planned Train + Plan + History only. They were
+Food off the Train tab drops the weight/calorie tiles. The Train-tab
+readiness card always shows when Garmin is set up (owner asked, Dec 2026, after
+learning Garmin never changes targets: readiness is advice only; RPE already
+autoregulates; a "light day −5%" switch was offered and not chosen). The owner planned Train + Plan + History only. They were
 advised to pause new features for 2–3 weeks, then trim what they don't use;
 don't push more features unless asked.
 
