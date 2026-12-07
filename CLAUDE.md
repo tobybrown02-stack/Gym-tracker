@@ -512,7 +512,11 @@ Accept values give 406) returns a ZIP with the FIT file. `unzipFirst()` +
 `fitSets()` in `garmin_sync.mjs` read FIT "set" messages (global 225: type,
 reps, weight/16 kg, category, workout step index). The owner's recent
 strength activities have just 1 set record, because they start a strength
-activity and never press the button between sets. Pushing workouts to the
+activity and never press the button between sets. **Sending workouts with the
+personal key is impossible** (Dec 2026 test): every workout/calendar path
+returned 404 (`POST /workout-service/workout(s)`, `GET /workout-service/workouts`,
+`/workout-service/schedule`, `/calendar-service/...`, `/training-api/workout`);
+that probe was removed again. Pushing workouts to the
 watch is possible via the freddy connector in Claude chats (Garmin strength
 steps with reps + weight); doing it from the app would need the phone to hand
 its plan to the GitHub job (e.g. a GitHub token in the app). Discussed with

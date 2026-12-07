@@ -12,10 +12,6 @@ on:
         description: 'Test: can the key read the sets of watch strength workouts? (prints only counts and field names)'
         type: boolean
         default: false
-      probe_upload:
-        description: 'Test: can the key create, schedule and delete a workout? (uploads a test workout, then deletes it)'
-        type: boolean
-        default: false
 
 permissions:
   contents: write
@@ -39,7 +35,6 @@ jobs:
           GARMIN_API_KEY: ${{ secrets.GARMIN_API_KEY }}
           GARMIN_PASSPHRASE: ${{ secrets.GARMIN_PASSPHRASE }}
           PROBE_SETS: ${{ inputs.probe_sets }}
-          PROBE_UPLOAD: ${{ inputs.probe_upload }}
         run: node scripts/garmin_sync.mjs
 
       - name: Commit encrypted data
