@@ -206,6 +206,29 @@ function fitSets(f) {
   return out;
 }
 
+// ----- One-off probe (manual run with "probe_upload"): can the personal key create,
+// schedule and delete a workout? Uploads a tiny test workout and deletes it again.
+if (process.env.PROBE_UPLOAD === 'true' && token) {
+  const send = async (method, path, body) => {
+    const r = await fetch(API + path, { method, headers: { Authorization: `Bearer ${token}`, Accept: 'application/json', 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
+    const text = await r.text(); let j = null; try { j = JSON.parse(text); } catch { /* empty */ }
+    console.log(`upload-probe ${method} ${path.replace(/\d{5,}/g, '<id>')} → ${r.status}${j && !r.ok ? ` ${JSON.stringify(j).slice(0, 160)}` : ''}`);
+    return { r, j };
+  };
+  const sport = { sportTypeId: 5, sportTypeKey: 'strength_training' };
+  const step = (order, reps, kg) => ({ type: 'ExecutableStepDTO', stepOrder: order, stepType: { stepTypeId: 3, stepTypeKey: 'interval' }, endCondition: { conditionTypeId: 10, conditionTypeKey: 'reps' }, endConditionValue: reps, category: 'BENCH_PRESS', exerciseName: 'BENCH_PRESS', weightValue: kg, weightUnit: { unitId: 8, unitKey: 'kilogram', factor: 1000 }, description: 'Chest Press Machine' });
+  const wo = { workoutName: 'Overload test (deleting)', description: 'Test from the Overload app job: deleted straight away.', sportType: sport, workoutSegments: [{ segmentOrder: 1, sportType: sport, workoutSteps: [step(1, 10, 60), { type: 'ExecutableStepDTO', stepOrder: 2, stepType: { stepTypeId: 5, stepTypeKey: 'rest' }, endCondition: { conditionTypeId: 2, conditionTypeKey: 'time' }, endConditionValue: 90 }, step(3, 10, 60)] }] };
+  const made = await send('POST', '/workout-service/workout', wo);
+  const id = made.j?.workoutId;
+  if (id) {
+    const got = await send('GET', `/workout-service/workout/${id}`);
+    console.log(`upload-probe stored steps: ${got.j?.workoutSegments?.[0]?.workoutSteps?.length ?? '?'}, weight kept: ${got.j?.workoutSegments?.[0]?.workoutSteps?.[0]?.weightValue != null}, description kept: ${!!got.j?.workoutSegments?.[0]?.workoutSteps?.[0]?.description}`);
+    const sch = await send('POST', `/workout-service/schedule/${id}`, { date: addDays(today, 30) });
+    if (sch.j?.workoutScheduleId) await send('DELETE', `/workout-service/schedule/${sch.j.workoutScheduleId}`);
+    await send('DELETE', `/workout-service/workout/${id}`);
+  }
+}
+
 // ----- One-off probe (manual run with "probe_sets"): can the personal key read the
 // sets of a watch strength workout? Prints only statuses, counts and field NAMES
 // to the public log, never values. -----
