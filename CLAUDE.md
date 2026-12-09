@@ -170,6 +170,31 @@ autoregulates; a "light day −5%" switch was offered and not chosen). The owner
 advised to pause new features for 2–3 weeks, then trim what they don't use;
 don't push more features unless asked.
 
+## Programme document (Dec 2026)
+
+The owner wanted the app to feel more "serious" (the plan builder felt
+friendly and lightweight). A mock-up was approved after one correction: the
+first draft quietly changed their workouts (sets, added calves, a superset):
+**the document must show the plan exactly as it is; advice goes only in
+"Coach notes", never into the plan.** Plan tab card (`docCard()`) → full page
+`view = 'doc'` (`docView()`; nav highlights Plan; back ‹ → Plan). Generated
+live, never changes routines. Sections: title (goal from
+`state.planner.answers` / food profile, "Upper-priority" when upper groups are
+grow and legs aren't), athlete tiles; 01 structure (12-week cells, block
+table matching `progEx`, deload dates) or a set-up button; 02 weekly schedule
+(`routineFocus`, `sessionMinutes`); 03 this week's sessions (each routine:
+`routineEx` → `progEx` + `targetFor` for sets × reps, rest, Main/Acc tag from
+`isMain`, primary muscles + equipment + "Next" target); 04 weekly volume
+(`plannedVolume(…, true, true)` direct sets vs `docBand`: grow 12–20, normal
+10–20, keep 6–12, arms 6–14 unless keep); 05 progression rules (per
+`settings.progression`); 06 targets & checkpoints (trend weight and waist
+start → now, main-lift est. 1RM before programme → latest via `docBest`,
+12-week target ranges, check-in dates); 07 recovery; 08 coach notes
+(suggestions only: under/over range, duplicates in a routine, sessions over
+the time limit). Calendar weeks are date-based (rest days don't pause the
+programme); the owner expects Christmas breaks to push their end date and
+will sort that later; don't change it unasked.
+
 ## Vitalstat-style features (Nov 2026)
 
 The owner likes the Vitalstat app and asked for all four of its headline

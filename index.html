@@ -982,9 +982,9 @@ function render() {
   // Tabs can be switched off (header sliders button); Train always stays. The Today
   // dashboard is built on wearable data, so it also needs Garmin set up.
   document.querySelectorAll('.nav-btn').forEach((b) => b.classList.toggle('hidden', !tabVisible(b.dataset.view)));
-  if (!tabVisible(view) && view !== 'builder') view = 'today';
-  document.querySelectorAll('.nav-btn').forEach((b) => b.classList.toggle('active', b.dataset.view === view));
-  const views = { home: homeView, today: todayView, food: foodView, plan: planView, stats: statsView, exercises: exercisesView, history: historyView, builder: builderView };
+  if (!tabVisible(view) && view !== 'builder' && view !== 'doc') view = 'today';
+  document.querySelectorAll('.nav-btn').forEach((b) => b.classList.toggle('active', b.dataset.view === (view === 'doc' ? 'plan' : view)));
+  const views = { home: homeView, doc: docView, today: todayView, food: foodView, plan: planView, stats: statsView, exercises: exercisesView, history: historyView, builder: builderView };
   document.getElementById('view').innerHTML = (view === 'home' || view === 'today' || view === 'food' ? noticesHtml() : '') + views[view]();
   if (view === 'exercises') syncMachineToggle();
   if (view === 'stats') { attachCharts(); attachWeightChart(); }
@@ -2529,6 +2529,162 @@ function planTable(start) {
   </div>`;
 }
 
+// ----- Programme document (Plan tab → "Programme document", view = 'doc') -----
+// A coach-style write-up of the plan exactly as it is: structure, schedule, this
+// week's prescription, weekly volume, progression rules, targets, recovery and
+// separate coach notes. Generated live; it never changes routines.
+const DOC_GOAL = { fat: ['Fat loss', 'Lose fat, keep muscle'], recomp: ['Recomposition', 'Lose fat and build muscle'], muscle: ['Hypertrophy', 'Build muscle'], strength: ['Strength', 'Get stronger'] };
+const docBest = (ex, h) => { const r = ratedE1(ex, h); if (r) return r; const w = h.sets.filter((s) => !s.warm && s.weight > 0 && s.reps > 0); return w.length ? Math.max(...w.map(e1rmRpe)) : null; };
+
+function docLevels() {
+  const a = state.planner.answers, lv = {};
+  MUSCLES.forEach((m) => (lv[m] = 'normal'));
+  if (a?.levels) B_GROUPS.forEach(([g, ms]) => ms.forEach((m) => { if (a.levels[g]) lv[m] = a.levels[g]; }));
+  return lv;
+}
+function docBand(m, lv) {
+  const base = { grow: [12, 20], normal: SET_TARGET, keep: [6, 12] }[lv[m]] || SET_TARGET;
+  return (m === 'Biceps' || m === 'Triceps') && lv[m] !== 'keep' ? [6, 14] : base;
+}
+
+function docView() {
+  const today = todayISO(), a = state.planner.answers, p = state.programme, w = progWeek(today), fp = state.food.profile || {};
+  const series = weightSeries(), last = series[series.length - 1], t = targetsFor(today), lv = docLevels();
+  const days = DAYS.map((name, i) => ({ name, i, r: routineById(state.schedule.weekly[i]) }));
+  const sessions = days.filter((x) => x.r);
+  const upper = ['Chest', 'Back', 'Shoulders', 'Biceps', 'Triceps'].some((m) => lv[m] === 'grow') && !['Quads', 'Glutes'].some((m) => lv[m] === 'grow');
+  const goal = DOC_GOAL[a?.goal] || (String(fp.goal || '').startsWith('lose') ? DOC_GOAL.recomp : DOC_GOAL.muscle);
+  const title = `${upper ? 'Upper-priority ' : ''}${upper ? goal[0].toLowerCase() : goal[0]}`;
+  const head = (n, h) => `<div class="mt-8 flex items-baseline gap-2.5 border-b border-black/10 pb-2 dark:border-white/10"><span class="font-display text-base font-extrabold text-indigo-600 dark:text-indigo-400">${String(n).padStart(2, '0')}</span><h3 class="font-display text-2xl font-extrabold uppercase leading-none">${h}</h3></div>`;
+  const lead = (s) => `<p class="mt-2.5 text-sm text-slate-600 dark:text-slate-300">${s}</p>`;
+  const th = 'px-1.5 py-1.5 text-left text-[10px] font-semibold uppercase tracking-[0.12em] muted', td = 'border-b border-black/[0.06] px-1.5 py-2 align-top dark:border-white/[0.07]';
+  let sec = 0, html = '';
+
+  // Title + athlete
+  const kg = last ? fmt(round1(last.trend)) : fp.weight;
+  const tiles = [
+    ['Athlete', `${fp.sex === 'female' ? 'Female' : 'Male'}${kg ? ` · ${kg} kg` : ''}`, fp.height ? `${fp.height} cm` : ''],
+    ['Training age', a?.years ? `${a.years.replace('-', '–')} yrs` : '—', a?.consistent ? `${a.consistent} consistent` : ''],
+    ['Goal', goal[1], ''],
+    ['Body goal', (p?.goalKg ?? state.body.journey?.goal) ? `${fmt(p?.goalKg ?? state.body.journey?.goal)} kg` : '—', String(fp.goal || '').startsWith('lose') ? 'slow cut' : ''],
+    ['Constraints', [...(a?.joints || []).map((j) => B_JOINTS.find((x) => x[0] === j)?.[1]), ...(a?.avoid || []).map((k) => 'no ' + (B_AVOID.find((x) => x[0] === k)?.[1] || '').toLowerCase())].filter(Boolean).join(' · ') || 'None noted', ''],
+    ['Nutrition', t ? `${fmtKg(t.kcal)} kcal` : '—', t ? `${t.protein} g protein` : ''],
+  ];
+  html += `<div class="mb-2 flex items-center justify-between gap-2"><button class="icon-btn -ml-2 text-2xl" data-action="nav" data-view="plan" aria-label="Back to Plan">‹</button><span class="text-xs muted">Generated ${fmtShort(today)}${w ? ` · week ${w}` : ''}</span></div>
+    <p class="text-[11px] font-semibold uppercase tracking-[0.16em] text-indigo-600 dark:text-indigo-400">${p ? 'Programme · 12 weeks · Base → Build → Strength' : 'Training plan'}</p>
+    <h2 class="mt-1 text-[2.6rem] leading-[0.95]">${esc(title)}</h2>
+    <p class="mt-2 text-sm muted">${sessions.map((x) => esc(x.r.name.replace(/^\d+\s*·\s*/, ''))).join(' / ')} · ${sessions.length} sessions a week${a?.minutes ? ` · ≤ ${a.minutes} min` : ''}${a?.style === 'machines' ? ' · machine-first' : ''}</p>
+    <div class="mt-4 grid grid-cols-2 gap-px overflow-hidden rounded-2xl border border-black/[0.06] bg-black/[0.06] dark:border-white/[0.07] dark:bg-white/[0.07]">${tiles.map(([k, v, s]) => `<div class="min-w-0 bg-white p-3 dark:bg-slate-900"><p class="eyebrow">${k}</p><p class="mt-0.5 font-display text-xl font-bold leading-tight">${esc(v)}${s ? ` <span class="font-sans text-xs font-medium normal-case muted">· ${esc(s)}</span>` : ''}</p></div>`).join('')}</div>`;
+
+  // 01 Structure
+  html += head(++sec, 'Programme structure');
+  if (p) {
+    const cell = (i) => { const wk = i + 1, b = blockOf(wk), dl = wk % 4 === 0; return `<div class="grid h-9 place-items-center rounded-md font-display text-sm font-bold ${dl ? 'bg-black/5 muted outline-dashed outline-1 outline-black/20 dark:bg-white/5 dark:outline-white/20' : b === 3 ? 'bg-indigo-400 text-slate-950' : b === 2 ? 'bg-indigo-400/50 text-slate-950 dark:text-white' : 'bg-indigo-400/20'} ${wk === w ? 'ring-2 ring-slate-950 dark:ring-white' : ''}">${wk}</div>`; };
+    html += lead(`Three 4-week blocks from ${fmtShort(p.start)} to ${fmtShort(progEnd())}. Each block raises the intensity and ends with a deload, so fatigue never builds past what you can recover from on a calorie deficit.`)
+      + `<div class="mt-3 grid grid-cols-12 gap-1">${Array.from({ length: PROG_WEEKS }, (_, i) => cell(i)).join('')}</div>
+      <p class="mt-1.5 text-[11px] muted">Shaded = build weeks (darker = heavier block) · dashed = deload${w ? ` · outlined = this week (week ${w})` : ''}</p>
+      <table class="mt-3 w-full text-[13px]"><tr><th class="${th}">Block</th><th class="${th}">Main lifts</th><th class="${th}">Others</th><th class="${th} text-right">Last-set RPE</th></tr>
+        <tr><td class="${td}"><b>1 · Base</b><span class="block text-xs muted">Wk 1–3</span></td><td class="${td}">sets × 10–15</td><td class="${td}">sets × 10–15</td><td class="${td} text-right">8 → 9</td></tr>
+        <tr><td class="${td}"><b>2 · Build</b><span class="block text-xs muted">Wk 5–7</span></td><td class="${td}">+1 set × 8–12</td><td class="${td}">sets × 8–12</td><td class="${td} text-right">8 → 9</td></tr>
+        <tr><td class="${td}"><b>3 · Strength</b><span class="block text-xs muted">Wk 9–11</span></td><td class="${td}">sets × 5–8 · rest 2½ min+</td><td class="${td}">sets × 8–12</td><td class="${td} text-right">8 → 9</td></tr>
+        <tr><td class="${td}"><b>Deload</b><span class="block text-xs muted">Wk 4, 8, 12</span></td><td class="${td}" colspan="2">Half the sets, about 10% lighter${state.food.prefs.dietBreak ? ', calories at maintenance' : ''}. Optional rep-max test on main lifts in week 12.</td><td class="${td} text-right">≤ 7</td></tr></table>
+      <p class="mt-2 text-xs muted">“sets” = the sets in your routine. Deload weeks start ${[4, 8, 12].map((k) => fmtShort(addDays(p.start, (k - 1) * 7))).join(', ')}.</p>`;
+  } else {
+    html += lead('No 12-week programme is running, so every week uses your routines’ own rep ranges. Setting one up adds three blocks (base, build, strength) with deloads and check-ins.') + '<button class="btn-primary mt-3 w-full" data-action="prog-setup">Set up programme</button>';
+  }
+
+  // 02 Weekly schedule
+  html += head(++sec, 'Weekly schedule') + `<table class="mt-3 w-full text-[13px]"><tr><th class="${th}">Day</th><th class="${th}">Session</th><th class="${th}">Focus</th><th class="${th} text-right">Est.</th></tr>
+    ${days.map((x) => x.r ? `<tr><td class="${td}">${x.name}</td><td class="${td}"><b>${esc(x.r.name.replace(/^\d+\s*·\s*/, ''))}</b></td><td class="${td} muted">${esc(routineFocus(x.r))}</td><td class="${td} text-right tabular-nums">${sessionMinutes(x.r, addDays(weekStart(today), x.i))} min</td></tr>`
+      : `<tr><td class="${td}">${x.name}</td><td class="${td} muted" colspan="3">Rest</td></tr>`).join('')}</table>`;
+
+  // 03 Prescription for this week
+  const dl = isDeloadWeek(today), rpe = p && w ? (dl ? '≤ 7' : fmt(targetRpe(today))) : '8';
+  html += head(++sec, `This week’s sessions`) + lead(`${w ? `Week ${w}${dl ? ' · deload' : ` · ${BLOCKS[blockOf(w)].name} block`}. ` : ''}Your routines exactly as you’ve set them up, with this week’s ${p ? 'programme' : ''} rules applied. Sets × reps, last-set RPE ${rpe}, minimum rest. “Next” is the app’s target for your next session.`);
+  const seen = new Set();
+  sessions.forEach((x, k) => {
+    if (seen.has(x.r.id)) return; seen.add(x.r.id);
+    const d = addDays(weekStart(today), x.i), exs = x.r.exerciseIds.map(exById).filter(Boolean);
+    const rows = exs.map((raw) => {
+      const ex = routineEx(x.r, raw), pe = progEx(ex, d), tg = targetFor(ex, dl, d), prim = Object.entries(raw.muscles || {}).filter(([, f]) => f === 1).map(([m]) => m);
+      const eq = isAssisted(raw) ? 'assisted machine' : raw.type === 'bodyweight' ? 'bodyweight' : raw.type;
+      const main = p && isMain(raw);
+      return { html: `<tr><td class="${td}"><span class="mr-1 inline-block rounded px-1.5 py-px text-[9px] font-bold uppercase tracking-wider ${main ? 'bg-indigo-400 text-slate-950' : 'border border-black/15 muted dark:border-white/15'}">${main ? 'Main' : 'Acc'}</span><span class="font-medium">${esc(raw.name)}</span>
+        <span class="block text-xs muted">${esc(prim.join(', ') || 'General')} · ${eq}${tg?.weight != null && tg.reps?.length ? ` · Next ${loadLabel(raw, tg.weight)} × ${tg.reps.join('/')}` : ''}</span></td>
+        <td class="${td} whitespace-nowrap text-right tabular-nums">${tg?.reps?.length ?? pe.sets} × ${pe.repMin}–${pe.repMax}</td><td class="${td} whitespace-nowrap text-right tabular-nums">${fmtSecs(pe.rest || 90)}</td></tr>`, sets: tg?.reps?.length ?? pe.sets };
+    });
+    html += `<details class="card mt-2.5 p-0" ${k === 0 ? 'open' : ''}><summary class="flex cursor-pointer list-none items-center justify-between px-4 py-3"><span class="font-display text-2xl font-extrabold uppercase leading-none">${esc(x.r.name.replace(/^\d+\s*·\s*/, ''))}</span><span class="text-xs muted">${x.name} · ${exs.length} exercises · ${sum(rows.map((r) => r.sets))} sets</span></summary>
+      <div class="border-t border-black/[0.06] px-2.5 pb-2 dark:border-white/[0.07]"><table class="w-full text-[13px]"><tr><th class="${th}">Exercise</th><th class="${th} text-right">Sets × reps</th><th class="${th} text-right">Rest</th></tr>${rows.map((r) => r.html).join('')}</table></div></details>`;
+  });
+
+  // 04 Volume
+  const vol = plannedVolume(weekStart(today), true, true), maxV = Math.max(22, ...MUSCLES.map((m) => vol[m]));
+  const vrows = MUSCLES.filter((m) => m !== 'Core' || vol[m] > 0);
+  html += head(++sec, 'Weekly volume') + lead(`Direct working sets per muscle in your usual week (each exercise counts for the muscle it mainly works), against the range that suits your priority for it.${dl ? ' This is a deload week, so the numbers are halved on purpose.' : ''}`)
+    + `<table class="mt-2 w-full text-[13px]"><tr><th class="${th}">Muscle</th><th class="${th} w-[42%]">Sets vs range</th><th class="${th} text-right">Sets</th><th class="${th} text-right">Status</th></tr>${vrows.map((m) => {
+      const v = vol[m], [lo, hi] = docBand(m, lv), st = v < lo ? ['Under', 'text-amber-600 dark:text-amber-300', 'bg-amber-500'] : v > hi ? ['Over', 'text-rose-600 dark:text-rose-400', 'bg-rose-500'] : ['In range', 'text-emerald-600 dark:text-emerald-400', 'bg-indigo-500 dark:bg-indigo-400'];
+      return `<tr><td class="${td}">${m}${lv[m] === 'grow' ? ' <span class="ml-1 rounded border border-black/15 px-1 text-[9px] font-bold uppercase tracking-wider muted dark:border-white/15">Priority</span>' : lv[m] === 'keep' ? ' <span class="text-[10px] muted">(maintain)</span>' : ''}</td>
+        <td class="${td}"><span class="relative mt-1.5 block h-1.5 rounded-full bg-black/[0.07] dark:bg-white/[0.08]"><span class="absolute inset-y-0 rounded-full bg-indigo-400/30" style="left:${(lo / maxV) * 100}%;width:${((hi - lo) / maxV) * 100}%"></span><span class="absolute -top-[3px] h-3 w-1 rounded ${st[2]}" style="left:calc(${(Math.min(v, maxV) / maxV) * 100}% - 2px)"></span></span><span class="mt-1 block text-[10px] muted">${lo}–${hi}</span></td>
+        <td class="${td} text-right tabular-nums">${fmt(round1(v))}</td><td class="${td} text-right text-xs font-semibold ${st[1]}">${st[0]}</td></tr>`;
+    }).join('')}</table><p class="mt-2 border-l-2 border-indigo-400 pl-2.5 text-xs muted">Biceps and triceps also get a lot of indirect work from rowing and pressing, so their direct range is lower. ${a?.levels ? 'Ranges follow the priorities you set in the plan builder.' : 'Set muscle priorities in the plan builder to tailor these ranges.'}</p>`;
+
+  // 05 Progression
+  const rpeMode = state.settings.progression !== 'double';
+  html += head(++sec, 'Progression rules') + `<ul class="mt-2 list-disc space-y-2 pl-5 text-sm text-slate-600 dark:text-slate-300">
+    ${rpeMode ? `<li><b class="text-slate-900 dark:text-slate-100">Load comes from your last session.</b> The app estimates your 1-rep max from the weight, reps and RPE of your last working set, then aims about 1% higher each week.</li>
+    <li><b class="text-slate-900 dark:text-slate-100">RPE wave:</b> the last set aims for RPE 8 in week 1 of a block, 8.5 in week 2 and 9 in week 3. Rate at least the last set of each exercise.</li>` : '<li><b class="text-slate-900 dark:text-slate-100">Double progression:</b> hit the top of the rep range on every set, then the weight goes up one step and reps reset to the bottom. Otherwise beat last time’s total reps by at least one.</li>'}
+    <li><b class="text-slate-900 dark:text-slate-100">Assisted and bodyweight work</b> uses double progression${rpeMode ? '' : ' too'}: less assistance (or more added weight) once every set reaches the top of the range.</li>
+    ${p ? '<li><b class="text-slate-900 dark:text-slate-100">New block, new rep range:</b> the first session’s weight is recalculated from your estimated max, so it lands about 2 reps short of failure.</li>' : ''}
+    <li><b class="text-slate-900 dark:text-slate-100">Stall rule:</b> three sessions in a row without progress, and the app offers a 10% deload to build back from.</li></ul>`;
+
+  // 06 Targets & checkpoints
+  html += head(++sec, 'Targets & checkpoints');
+  const rowsT = [];
+  const trendOn = (d) => { const x = series.filter((s) => s.date <= d).pop() || series[0]; return x ? x.trend : null; };
+  if (last) {
+    const start = p ? trendOn(p.start) : null, weeks = p ? PROG_WEEKS : 12;
+    rowsT.push(['Body weight (trend)', start ? `${fmt(round1(start))} → ${fmt(round1(last.trend))} kg` : `${fmt(round1(last.trend))} kg`, String(fp.goal || '').startsWith('lose') ? `−${fmt(round1(weeks * 0.25))} to −${fmt(round1(weeks * 0.5))} kg` : 'Steady', 'falling 0.25–0.5 kg a week']);
+  }
+  const waist = measureSeries('waist');
+  if (waist.length) { const w0 = p ? waist.filter((x) => x.date <= p.start).pop() || waist[0] : waist[0], w1 = waist[waist.length - 1]; rowsT.push(['Waist', `${fmt(w0.v)} → ${fmt(w1.v)} cm`, '−3 to −5 cm', 'smaller each check-in']); }
+  const mains = (p ? (p.main ?? defaultMain()) : []).map(exById).filter((e) => e && !isBW(e));
+  mains.forEach((ex) => {
+    const ss = sessionsFor(ex.id).filter((h) => !h.pdl), before = p ? ss.find((h) => h.date < p.start) || ss[ss.length - 1] : null, now = ss[0];
+    const e0 = before && docBest(ex, before), e1 = now && docBest(ex, now);
+    if (e0 && e1) { const pc = ((e1 - e0) / e0) * 100; rowsT.push([`${ex.name} (est. 1RM)`, `${fmt(round1(e0))} → ${fmt(round1(e1))} kg <span class="${pc >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-600 dark:text-amber-300'}">${pc >= 0 ? '+' : ''}${fmt(round1(pc))}%</span>`, '+5–10%', 'up or flat each block']); }
+  });
+  if (t) rowsT.push(['Protein', `${t.protein} g target`, `≥ ${t.protein} g`, '5+ days a week']);
+  html += lead('Realistic ranges for a slow cut at your training age, measured at the check-ins. Strength rising while weight falls is the clearest sign you’re keeping or building muscle.')
+    + `<table class="mt-2 w-full text-[13px]"><tr><th class="${th}">Measure</th><th class="${th}">Start → now</th><th class="${th} text-right">12-wk target</th></tr>${rowsT.map(([m, n, tg, ok]) => `<tr><td class="${td}">${esc(m)}<span class="block text-[11px] muted">On track: ${ok}</span></td><td class="${td} tabular-nums">${n}</td><td class="${td} text-right font-display text-base font-bold">${tg}</td></tr>`).join('') || `<tr><td class="${td} muted" colspan="3">Log weigh-ins and workouts to see progress here.</td></tr>`}</table>`
+    + (p ? `<p class="mt-2 text-xs muted">Check-ins: ${PROG_CHECKS.map((k) => `week ${k} (${fmtShort(checkinDate(k))})${progCheckin(k) ? ' ✓' : ''}`).join(' · ')}.</p>` : '');
+
+  // 07 Recovery
+  const rd = garminOn() ? readiness(today) : null;
+  html += head(++sec, 'Recovery protocol') + `<ul class="mt-2 list-disc space-y-2 pl-5 text-sm text-slate-600 dark:text-slate-300">
+    <li><b class="text-slate-900 dark:text-slate-100">Sleep 7–9 hours.</b>${garminOn() ? ` Garmin readiness under 60: stop sets at RPE 7–8, or drop the last set of each exercise.${rd?.score != null ? ` Today: ${rd.score}/100.` : ''}` : ''}</li>
+    <li><b class="text-slate-900 dark:text-slate-100">Deload weeks</b> are for recovering, not for pushing.${state.food.prefs.dietBreak ? ' Calories go up to maintenance that week: expect some water weight, not fat.' : ''}</li>
+    <li><b class="text-slate-900 dark:text-slate-100">Joints:</b> stop any set that causes joint pain (not muscle burn) and swap the exercise. Never lock out knees or elbows under load.</li></ul>`;
+
+  // 08 Coach notes: suggestions only
+  const notes = [];
+  if (!dl) vrows.forEach((m) => { const v = vol[m], [lo] = docBand(m, lv); const hi = docBand(m, lv)[1]; if (v < lo && m !== 'Core' && lv[m] !== 'keep') { const f = fillers(m); notes.push(`<b>${m} is under range (${fmt(round1(v))} sets a week, range starts at ${lo}).</b>${f.length ? ` Options: ${f.map(esc).join(', ')}.` : ''}`); } else if (v > hi) notes.push(`<b>${m} is above range (${fmt(round1(v))} sets a week, range tops out at ${hi}).</b> Fine while you’re recovering well and progressing; if joints ache or lifts stall, drop a set or two.`); });
+  state.routines.forEach((r) => { const names = r.exerciseIds.map(exById).filter(Boolean).map((e) => e.name), dup = names.filter((n, i) => names.indexOf(n) !== i); if (dup.length) notes.push(`<b>${esc([...new Set(dup)].join(', '))} is listed twice in ${esc(r.name)}.</b> If one was meant to be a different exercise, rename or swap it.`); });
+  const limit = a?.minutes || 60;
+  sessions.forEach((x) => { const mins = sessionMinutes(x.r, addDays(weekStart(today), x.i)); if (mins > limit) notes.push(`<b>${esc(x.r.name.replace(/^\d+\s*·\s*/, ''))} runs about ${mins} min</b>, over your ${limit}. Supersetting two isolation exercises or trimming a set from the last exercise brings it down.`); });
+  html += head(++sec, 'Coach notes') + lead('Suggestions only. Nothing here is applied to your plan; change your routines yourself if you agree.')
+    + (notes.length ? `<ul class="mt-2 list-disc space-y-2 pl-5 text-sm text-slate-600 dark:text-slate-300">${[...new Set(notes)].map((n) => `<li>${n}</li>`).join('')}</ul>` : '<p class="mt-2 text-sm text-emerald-600 dark:text-emerald-400">Nothing flagged: balanced, within your time limit, no duplicates.</p>');
+
+  html += `<div class="mt-8 flex justify-between gap-3 border-t border-black/10 pt-3 text-xs muted dark:border-white/10"><span>Overload · programme document</span><span>Updates live with your plan</span></div>`;
+  return html;
+}
+
+function docCard() {
+  if (!state.routines.length) return '';
+  return `<button class="card tap mb-4 flex w-full items-center justify-between gap-3 text-left" data-action="nav" data-view="doc">
+    <span class="min-w-0"><span class="eyebrow block">Programme document</span><span class="mt-1 block font-display text-2xl font-extrabold uppercase leading-none">Your programme, in full</span><span class="mt-1 block text-xs muted">Structure, this week’s prescription, volume, targets and coach notes.</span></span>
+    <span class="font-display text-3xl font-bold text-indigo-600 dark:text-indigo-400">›</span></button>`;
+}
+
 // ----- Plan tab -----
 function planView() {
   const weekEnd = addDays(planWeek, 6);
@@ -2537,6 +2693,7 @@ function planView() {
 
   let html = `<h2 class="mb-4 text-3xl">Plan</h2>
   ${newPlanCard()}
+  ${docCard()}
   ${builderCard()}
   ${programmeCard()}
   ${balanceCard()}
