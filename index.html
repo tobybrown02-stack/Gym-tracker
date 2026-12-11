@@ -662,10 +662,12 @@ function rpePredict(ex, last, ev, date) {
 // ---------- Records ------------------------------------------------------
 
 /** Estimated one-rep max (Epley). */
-const e1rm = (s) => (s.reps === 1 ? s.weight : s.weight * (1 + s.reps / 30));
+// Rep counts above 30 are almost always typos (e.g. 120 for 12) and the formula means nothing there,
+// so estimates treat them as 30.
+const e1rm = (s) => (s.reps === 1 ? s.weight : s.weight * (1 + Math.min(s.reps, 30) / 30));
 const bestE1 = (sets) => Math.max(0, ...sets.map(e1rm));
 /** Estimated 1RM counting the reps left in the tank when an RPE was logged. */
-const e1rmRpe = (s) => s.weight * (1 + (s.reps + (s.rpe ? 10 - s.rpe : 0)) / 30);
+const e1rmRpe = (s) => s.weight * (1 + (Math.min(s.reps, 30) + (s.rpe ? 10 - s.rpe : 0)) / 30);
 const topWeight = (sets) => Math.max(0, ...sets.map((s) => s.weight));
 const tonnage = (sets) => sum(sets.map((s) => s.weight * s.reps));
 
