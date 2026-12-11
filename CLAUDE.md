@@ -256,7 +256,7 @@ screen (no tab).
   rated working set. e1RM = w × (1 + (reps + 10 − RPE)/30) (`ratedE1`, the LAST
   rated working set only: earlier fresher sets would inflate targets;
   `rebase()` uses it too). After ≥2 earlier rated sessions the estimate is
-  clamped to −5%/+2.5% of the previous one. Goal = e1RM × 1.01
+  clamped to −5%/+2.5% of a reference = the median of the last 3 rated sessions, and not clamped at all when the jump is over 40% (bad data, e.g. a typo). Dec 2026 bug: the reference was just the previous session, so one typo (~28 kg for 8 kg on Dumbbell Lateral Raise) anchored the estimate and only decayed 5% per session, giving a 14 kg target. Goal = e1RM × 1.01
   (`RPE_GROWTH`). Target RPE for the last set (`targetRpe`): programme weeks
   1/2/3 of each block → 8/8.5/9, else 8. Reps(w) = round(30 × (goal/w − 1) −
   RIR); choose the heaviest load within ±3 steps of last time that still

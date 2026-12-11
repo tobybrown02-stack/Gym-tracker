@@ -634,12 +634,15 @@ function rpePredict(ex, last, ev, date) {
   let e1 = ratedE1(ex, last);
   if (!e1) return null;
   // Once an exercise has a few rated sessions, one odd rating can only move the estimate a little.
+  // The reference is the median of the last 3 rated sessions, so a single typo (e.g. 28 kg for 8 kg)
+  // can't become the reference; and a jump of over 40% means bad data, not a real change, so the
+  // newest session is trusted as it is.
   const rated = sessionsFor(ex.id).filter((h) => !h.pdl && !h.test && h !== last && ratedE1(ex, h));
   let capped = '';
   if (rated.length >= 2) {
-    const prev = ratedE1(ex, rated[0]);
+    const prev = median(rated.slice(0, 3).map((h) => ratedE1(ex, h)));
     const lo = prev * 0.95, hi = prev * 1.025;
-    if (e1 > hi || e1 < lo) { e1 = Math.min(hi, Math.max(lo, e1)); capped = ' (capped so one session can’t swing it too far)'; }
+    if ((e1 > hi || e1 < lo) && Math.abs(e1 - prev) / prev <= 0.4) { e1 = Math.min(hi, Math.max(lo, e1)); capped = ' (capped so one session can’t swing it too far)'; }
   }
   const goal = e1 * (1 + RPE_GROWTH), rpeT = targetRpe(date), rir = 10 - rpeT, step = stepFor(ex);
   const repsAt = (w) => Math.round(30 * (goal / w - 1) - rir);
