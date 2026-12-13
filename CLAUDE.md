@@ -44,6 +44,12 @@ before changing anything.
   goal 95 kg, now a **slow cut** (aim ~0.25–0.5 kg a week) while building
   strength. Food targets (Oct 2026): 2,400 kcal base, protein 170 g, fat 70 g,
   training-day split on with a 200 kcal gap (5 training days → +57 / −143).
+- Knows they get complacent on the same split/app and get a motivation boost
+  from change (Dec 2026). Advice given: change at natural points: partial
+  refresh (same main lifts, new accessories) at Block 3 (from 21 Dec), full
+  new split when the programme ends. They chose to leave it for now; they'll
+  have rest days over Christmas, so the programme won't end 18 Jan exactly
+  ("cross that bridge when we come to it"). Don't change routines unasked.
 - Gets discouraged by day-to-day water-weight swings (salt, carbs, new
   training). Reassure with the trend, not single weigh-ins; they turned on
   "trend only". Don't suggest cutting calories from a few days of data.

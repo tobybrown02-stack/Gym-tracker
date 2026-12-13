@@ -1,7 +1,7 @@
 # Training profile
 
 A summary of my training, food and recovery set-up, for chats about training.
-Last updated 22 Nov 2026. My logged workouts and food are on my phone and
+Last updated 13 Dec 2026. My logged workouts and food are on my phone and
 aren't in this file; I'll share screenshots or numbers when they're needed.
 
 ## About me
@@ -80,6 +80,18 @@ block, weeks 1–3 build and week 4 is a deload.
 - **Check-ins** are on Sun 22 Nov, Sun 20 Dec and Sun 17 Jan. Each records
   weight, waist, how I feel and a note. Sunday is a training day, so I weigh
   in before training.
+- I'll take some rest days over Christmas, so the programme won't finish
+  exactly on 17 Jan. Block 3 (strength) starts the week of 21 Dec.
+- My app has a **Programme document** (Plan tab) that writes up my plan in
+  full: this week's sets × reps and rest, weekly volume per muscle, targets and
+  coach notes. It shows my plan exactly as it is; suggestions are kept separate.
+
+## How I stay motivated
+
+- I get complacent doing the same split for too long, and changing things up
+  gives me a real (if short) boost. Best done at natural points: new
+  accessories with the same main lifts at a new block, and a new split when a
+  programme ends, so strength progress stays trackable.
 
 ## How my app progresses weights
 
