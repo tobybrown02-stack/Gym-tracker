@@ -582,6 +582,22 @@ recovery" card (6 tiles + 4-week steps bars with weight-trend line); weekly
 recap "Garmin avg" line; programme check-in review shows 4-week averages vs
 the block before.
 
+## Home Screen widget (Dec 2026)
+
+The owner asked for an iPhone Home Screen widget "that works with" the app.
+Built as a **Claude iPhone widget** (Claude app, iOS 26.4+), artifact
+"Overload Today": https://claude.ai/artifact/R8rDF94bwuciHNUBEw6Y6w (made with
+the iphone-widget-builder skill; source kept only in that artifact, not in
+this repo). It **cannot read the app's data** (localStorage on the phone), so
+it hard-codes the plan: programme start 26 Oct 2026, deload weeks 4/8/12,
+check-ins, weekday → session (Wed Push, Thu Pull, Fri Legs, Sat Upper, Sun
+Arms) with the owner's edited routines and set counts, block rep rules. Shows
+today's session or rest + next, week/block, a 12-week lime bar, "x of 5 this
+week" from its own Log tick (state per day, separate from the app's history),
+and the session's exercises in large; Lock Screen and Control too. If the
+owner changes routines, days or programme dates in the app, the widget's
+constants need updating to match.
+
 ## Ideas not done yet
 
 Offered to the owner and not chosen (yet):
