@@ -49,7 +49,7 @@ before changing anything.
   refresh (same main lifts, new accessories) at Block 3 (from 21 Dec), full
   new split when the programme ends. They chose to leave it for now; they'll
   have rest days over Christmas, so the programme won't end 18 Jan exactly
-  ("cross that bridge when we come to it"). Don't change routines unasked.
+  ("cross that bridge when we come to it"; since solved by Pause, 22 Dec). Don't change routines unasked.
 - Gets discouraged by day-to-day water-weight swings (salt, carbs, new
   training). Reassure with the trend, not single weigh-ins; they turned on
   "trend only". Don't suggest cutting calories from a few days of data.
@@ -198,8 +198,7 @@ start → now, main-lift est. 1RM before programme → latest via `docBest`,
 12-week target ranges, check-in dates); 07 recovery; 08 coach notes
 (suggestions only: under/over range, duplicates in a routine, sessions over
 the time limit). Calendar weeks are date-based (rest days don't pause the
-programme); the owner expects Christmas breaks to push their end date and
-will sort that later; don't change it unasked.
+programme) unless the owner uses Pause (see Pause / unpause).
 
 ## Vitalstat-style features (Nov 2026)
 
@@ -312,7 +311,22 @@ form itself), then end of weeks 4/8/12 (weight, waist, feel, note; also written
 to weight log/measurements); review compares trend weight, waist and e1RM vs
 the last session before the start, with plain-English advice.
 
-Owner's setup: programme week 1 = Mon 26 Oct 2026. Deloads: weeks of
+**Pause / unpause** (Dec 2026, owner asked; for Christmas, any time): "Pause"
+on the Plan programme card (can be backdated up to 4 weeks), "Unpause" on the
+Train banner and Plan card. `programme.pauses = [{from, to, week, resume,
+anchor}]` (`to: null` = paused now, else first day back). While paused
+`progWeek()` stays on `week`, `plannedRoutine()` is null (nothing "missed";
+sessions can still be started), diet break and training-day calories are off.
+On unpausing, `resumePlan()` suggests the same week, or the next one if at
+least half that week's sessions were done; the owner can pick either. Shifts
+are always whole weeks so Mon–Sun stays aligned (`anchor` = notional week 1
+Monday); coming back with under half the week's sessions left makes that
+programme week run to the following Sunday. Never compute programme dates
+from `programme.start`: use `progWeek`, `checkinDate(w)`, `progEnd()`. While
+paused those give dates "if back today". Pausing and unpausing on one day
+removes the pause.
+
+Owner's setup (before any pause; the real dates are on their phone): programme week 1 = Mon 26 Oct 2026. Deloads: weeks of
 16 Nov, 14 Dec, 11 Jan. Check-ins due Sun 22 Nov, Sun 20 Dec, Sun 17 Jan
 (Sunday is a training day: weigh in before training). The owner was briefly
 confused that the starting check-in has no separate screen; offered a
@@ -594,7 +608,8 @@ check-ins, weekday → session (Wed Push, Thu Pull, Fri Legs, Sat Upper, Sun
 Arms) with the owner's edited routines and set counts, block rep rules. Shows
 today's session or rest + next, week/block, a 12-week lime bar, "x of 5 this
 week" from its own Log tick (state per day, separate from the app's history),
-and the session's exercises in large; Lock Screen and Control too. If the
+and the session's exercises in large; Lock Screen and Control too. It doesn't know
+about Pause: after the owner unpauses, its dates need shifting. If the
 owner changes routines, days or programme dates in the app, the widget's
 constants need updating to match.
 

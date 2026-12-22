@@ -80,8 +80,9 @@ block, weeks 1–3 build and week 4 is a deload.
 - **Check-ins** are on Sun 22 Nov, Sun 20 Dec and Sun 17 Jan. Each records
   weight, waist, how I feel and a note. Sunday is a training day, so I weigh
   in before training.
-- I'll take some rest days over Christmas, so the programme won't finish
-  exactly on 17 Jan. Block 3 (strength) starts the week of 21 Dec.
+- Block 3 (strength) started the week of 21 Dec. My app can pause the
+  programme (I'm using it for Christmas); the deload, check-in and end date
+  above then move back by the weeks I'm off. Ask me for the current dates.
 - My app has a **Programme document** (Plan tab) that writes up my plan in
   full: this week's sets × reps and rest, weekly volume per muscle, targets and
   coach notes. It shows my plan exactly as it is; suggestions are kept separate.

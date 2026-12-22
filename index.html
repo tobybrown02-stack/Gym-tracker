@@ -788,7 +788,7 @@ function migrate(d) {
     food: { ...emptyFood(), ...(d.food || {}), prefs: { ...emptyFood().prefs, ...(d.food?.prefs || {}) } },
     body: { measures: {}, journey: null, ...(d.body || {}) },
     habits: { custom: [], log: {}, ...(d.habits || {}) }, coach: d.coach || null,
-    programme: d.programme ? { checkins: [], goalKg: null, main: null, ...d.programme } : null,
+    programme: d.programme ? { checkins: [], goalKg: null, main: null, pauses: [], ...d.programme } : null,
     pastProgrammes: d.pastProgrammes || [],
     planner: { answers: null, plan: null, step: 'intro', main: null, savedAt: null, ...(d.planner || {}) },
     garmin: { days: {}, acts: [], lastSync: null, checked: null, error: null, log: [], ...(d.garmin || {}) },
@@ -833,16 +833,19 @@ const plateDot = (r, size = 'h-2.5 w-2.5') => (r ? `<span class="inline-block sh
 
 // ---------- Schedule -----------------------------------------------------
 
+/** What the weekly plan gives for a date: nothing while the programme is paused. */
+const usualRoutineId = (date) => (isPaused(date) ? null : state.schedule.weekly[dow(date)]);
+
 /** The routine planned for a date: a one-off override wins over the weekly plan. */
 function plannedRoutine(date) {
   const o = state.schedule.overrides[date];
-  const id = o !== undefined ? (o === 'rest' ? null : o) : state.schedule.weekly[dow(date)];
+  const id = o !== undefined ? (o === 'rest' ? null : o) : usualRoutineId(date);
   return id ? routineById(id) || null : null;
 }
 
 /** Set a one-off plan for a date; drops the override when it matches the weekly plan. */
 function setDayPlan(date, routineId) {
-  const weekly = routineById(state.schedule.weekly[dow(date)])?.id || null;
+  const weekly = routineById(usualRoutineId(date))?.id || null;
   if ((routineId || null) === weekly) delete state.schedule.overrides[date];
   else state.schedule.overrides[date] = routineId || 'rest';
 }
@@ -851,7 +854,7 @@ function dayStatus(date) {
   const done = state.history.some((h) => h.date === date);
   const r = plannedRoutine(date);
   if (done) return 'done';
-  if (r && date < todayISO()) return 'missed';
+  if (r && date < todayISO()) return isPaused(date) ? 'rest' : 'missed';
   if (r) return 'planned';
   return 'rest';
 }
@@ -983,7 +986,7 @@ function tabsModal() {
 
 function render() {
   const pw = state.programme && progWeek(todayISO());
-  document.getElementById('hdr-sub').textContent = pw ? `Week ${pw} of ${PROG_WEEKS} · ${pw % 4 ? BLOCKS[blockOf(pw)].name : 'Deload'}` : 'Train with a plan';
+  document.getElementById('hdr-sub').textContent = pw ? `Week ${pw} of ${PROG_WEEKS} · ${isPaused(todayISO()) ? 'Paused' : pw % 4 ? BLOCKS[blockOf(pw)].name : 'Deload'}` : 'Train with a plan';
   // Tabs can be switched off (header sliders button); Train always stays. The Today
   // dashboard is built on wearable data, so it also needs Garmin set up.
   document.querySelectorAll('.nav-btn').forEach((b) => b.classList.toggle('hidden', !tabVisible(b.dataset.view)));
@@ -1011,7 +1014,7 @@ function weekStrip(start) {
     const d = addDays(start, i);
     const r = plannedRoutine(d);
     const st = dayStatus(d);
-    const label = { done: '✓ Done', missed: 'Missed', planned: r ? r.name.replace(/^\d+\s*·\s*/, '') : '', rest: 'Rest' }[st];
+    const label = { done: '✓ Done', missed: 'Missed', planned: r ? r.name.replace(/^\d+\s*·\s*/, '') : '', rest: isPaused(d) ? 'Paused' : 'Rest' }[st];
     const tone = {
       done: 'text-emerald-700 dark:text-emerald-400',
       missed: 'text-rose-600 dark:text-rose-400',
@@ -1041,7 +1044,7 @@ function todayTiles(today) {
   }
   const planned = DAYS.filter((_, i) => plannedRoutine(addDays(ws, i))).length;
   const trained = new Set(state.history.filter((h) => h.date >= ws && h.date <= addDays(ws, 6)).map((h) => h.date)).size;
-  if (planned || trained) tiles.push(`<p class="label">This week</p><p class="display text-3xl leading-none tabular-nums">${trained}<span class="ml-1 font-sans text-sm font-semibold normal-case muted">/ ${planned} sessions</span></p>
+  if ((planned && !openPause()) || trained) tiles.push(`<p class="label">This week</p><p class="display text-3xl leading-none tabular-nums">${trained}<span class="ml-1 font-sans text-sm font-semibold normal-case muted">/ ${planned} sessions</span></p>
     <div class="mt-2 flex gap-1">${DAYS.map((_, i) => { const d = addDays(ws, i), r = plannedRoutine(d), st = dayStatus(d); return r || st === 'done' ? `<span class="h-3 w-3 rounded-full ${st === 'done' ? 'bg-emerald-500' : r ? plateColor(r) + ' opacity-35' : ''}"></span>` : ''; }).join('')}</div>`);
   const t = tabOn('food') && targetsFor(today);
   if (t) {
@@ -1053,7 +1056,7 @@ function todayTiles(today) {
   if (p) {
     const due = dueCheckin(), next = PROG_CHECKS.find((n) => !progCheckin(n) && checkinDate(n) > today);
     if (due) tiles.push(`<p class="label">Check-in</p><p class="display text-3xl leading-none text-indigo-600 dark:text-indigo-400">Due now</p><button class="link mt-1 text-xs" data-action="prog-checkin" data-week="${due}">Do week ${due} check-in</button>`);
-    else if (next) { const cd = checkinDate(next); tiles.push(`<p class="label">Next check-in</p><p class="display text-3xl leading-none tabular-nums">${DAYS[dow(cd)]} ${parseISO(cd).getDate()}<span class="ml-1 font-sans text-sm font-semibold normal-case muted">${parseISO(cd).toLocaleDateString('en-GB', { month: 'short' })}</span></p><p class="mt-1 text-xs muted">End of week ${next}</p>`); }
+    else if (next) { const cd = checkinDate(next); tiles.push(`<p class="label">Next check-in</p><p class="display text-3xl leading-none tabular-nums">${DAYS[dow(cd)]} ${parseISO(cd).getDate()}<span class="ml-1 font-sans text-sm font-semibold normal-case muted">${parseISO(cd).toLocaleDateString('en-GB', { month: 'short' })}</span></p><p class="mt-1 text-xs muted">End of week ${next}${openPause() ? ', if back today' : ''}</p>`); }
   }
   if (tiles.length < 2) return '';
   const list = tiles.length === 3 ? tiles.slice(0, 2) : tiles;
@@ -1109,8 +1112,8 @@ function todayView() {
         </ul>
         <button class="btn-primary display mt-3 w-full text-lg tracking-[0.08em]" data-action="start-routine" data-id="${r.id}">Start workout →</button>`;
     } else if (!doneToday) {
-      html += `<h2 class="mt-1 text-4xl leading-none">Rest day</h2>
-        <p class="mt-2 text-sm muted">${state.routines.length ? 'Nothing scheduled. Recover, or start a workout below.' : 'Create routines and a weekly schedule in the Plan tab, or build a plan from a questionnaire.'}</p>
+      html += `<h2 class="mt-1 text-4xl leading-none">${isPaused(today) ? 'Paused' : 'Rest day'}</h2>
+        <p class="mt-2 text-sm muted">${isPaused(today) ? 'Enjoy the break. Unpause when you’re back.' : state.routines.length ? 'Nothing scheduled. Recover, or start a workout below.' : 'Create routines and a weekly schedule in the Plan tab, or build a plan from a questionnaire.'}</p>
         ${state.routines.length ? '' : '<button class="btn-primary mt-3 w-full" data-action="builder-open">Build my plan</button>'}`;
     }
     html += `</section>`;
@@ -1372,15 +1375,61 @@ const DELOAD_TIP = 'Deload: about 10% lighter, half the sets, easy effort (stop 
 const FEEL = [['great', 'Strong, recovering well'], ['ok', 'Fine'], ['beaten', 'Run down or achy']];
 
 const blockOf = (w) => Math.ceil(w / 4);
-const progEnd = () => addDays(state.programme.start, PROG_WEEKS * 7 - 1);
-const checkinDate = (w) => addDays(state.programme.start, w * 7 - 1); // Sunday at the end of week w
 const progCheckin = (w) => state.programme?.checkins.find((c) => c.week === w);
 
-/** Programme week (1–12) a date falls in, or null outside the programme. */
+// Pauses: programme.pauses = [{ from, to, week, resume, anchor }], oldest first.
+// The programme stays on `week` from `from` until `to` (null = still paused; `to`
+// is the first day back). After that it's on week `resume`, counted from `anchor`
+// = the Monday week 1 would have started on. Always whole weeks, so programme
+// weeks keep lining up with the Mon–Sun schedule.
+const progPauses = () => state.programme?.pauses || [];
+const openPause = () => progPauses().find((x) => !x.to) || null;
+const isPaused = (date) => progPauses().some((x) => date >= x.from && (!x.to || date < x.to));
+const weekBlockStart = (anchor, date) => addDays(anchor, Math.floor(daysBetween(anchor, date) / 7) * 7);
+const lastAnchor = () => progPauses().filter((x) => x.to).pop()?.anchor || state.programme.start;
+const trainedDays = (from, to) => new Set(state.history.filter((h) => h.date >= from && h.date <= to).map((h) => h.date)).size;
+
+/**
+ * What unpausing on a date means. The week you paused in counts as done if you'd
+ * trained at least half its sessions, otherwise it's repeated. Coming back late in
+ * a week (under half the sessions still possible) adds the following week to it.
+ */
+function resumePlan(pause, date, week) {
+  const old = lastAnchor(), per = weekBlockStart(old, date), pausedPer = weekBlockStart(old, pause.from);
+  const half = trainingDaysPerWeek() / 2;
+  const canMoveOn = per > pausedPer && pause.week < PROG_WEEKS;
+  const trained = trainedDays(pausedPer, addDays(pause.from, -1));
+  const suggested = canMoveOn && trained > 0 && trained >= half ? pause.week + 1 : pause.week;
+  const resume = canMoveOn && week === pause.week + 1 ? week : week === pause.week ? week : suggested;
+  const daysLeft = 6 - daysBetween(per, date);
+  let possible = trainedDays(per, addDays(date, -1));
+  for (let i = 0; i <= daysLeft; i++) {
+    const d = addDays(date, i);
+    if (routineById(state.schedule.weekly[dow(d)]) || state.history.some((h) => h.date === d)) possible++;
+  }
+  const first = possible < half ? addDays(per, 7) : per; // the last (or only) calendar week of `resume`
+  return { resume, suggested, canMoveOn, trained, anchor: addDays(first, -(resume - 1) * 7), ends: addDays(first, 6) };
+}
+
+/** Last day (Sunday) of programme week w. While paused: as if you came back today. */
+function checkinDate(w) {
+  const open = openPause();
+  if (open && w >= open.week) {
+    const today = todayISO(), plan = resumePlan(open, today < open.from ? open.from : today);
+    if (w >= plan.resume) return addDays(plan.anchor, w * 7 - 1);
+  }
+  const seg = progPauses().filter((x) => x.to && w >= x.resume).pop();
+  return addDays(seg ? seg.anchor : state.programme.start, w * 7 - 1);
+}
+const progEnd = () => checkinDate(PROG_WEEKS);
+
+/** Programme week (1–12) a date falls in, or null outside the programme. Paused days stay on the week you paused in. */
 function progWeek(date) {
   const p = state.programme;
   if (!p || date < p.start) return null;
-  const w = Math.floor(daysBetween(p.start, date) / 7) + 1;
+  const held = progPauses().filter((x) => date >= x.from).pop();
+  if (held && (!held.to || date < held.to)) return held.week;
+  const w = Math.max(held ? held.resume : 1, Math.floor(daysBetween(held ? held.anchor : p.start, date) / 7) + 1);
   return w <= PROG_WEEKS ? w : null;
 }
 
@@ -1467,7 +1516,8 @@ const canTest = (ex) => progWeek(state.draft?.date || todayISO()) === 12 && isMa
 function dueCheckin() {
   if (!state.programme) return null;
   const today = todayISO();
-  return [...PROG_CHECKS].reverse().find((w) => checkinDate(w) <= today && !progCheckin(w)) ?? null;
+  const open = openPause(); // the week you're paused in hasn't finished yet
+  return [...PROG_CHECKS].reverse().find((w) => !(open && w >= resumePlan(open, today).resume) && checkinDate(w) <= today && !progCheckin(w)) ?? null;
 }
 
 /** Smoothed weight on (or just before) a date, falling back to a typed weight. */
@@ -1505,7 +1555,7 @@ function weekTitle(w) {
   const b = blockOf(w), k = w - (b - 1) * 4;
   return k === 4 ? `Block ${b} · Deload week` : `Block ${b} · ${BLOCKS[b].name} · week ${k} of 4`;
 }
-const weekTip = (w) => (isDeloadWeek(addDays(state.programme.start, (w - 1) * 7))
+const weekTip = (w) => (w % 4 === 0
   ? DELOAD_TIP + (w === 12 ? ' Optional: test a rep max on your main lifts to see how far you’ve come.' : '')
   : BLOCKS[blockOf(w)].tip);
 
@@ -1514,11 +1564,57 @@ function progBanner(date) {
   const w = progWeek(date);
   if (!w) return '';
   const easy = isDeloadWeek(date);
+  if (openPause() && isPaused(date)) return pausedBox(false);
   return `<button class="mb-4 block w-full rounded-2xl border p-3 text-left ${easy ? 'border-amber-500/40 bg-amber-500/10' : 'border-indigo-500/30 bg-indigo-500/10'}" data-action="nav" data-view="plan">
     <p class="text-xs font-bold uppercase tracking-wider ${easy ? 'text-amber-700 dark:text-amber-300' : 'text-indigo-600 dark:text-indigo-300'}">Week ${w} of ${PROG_WEEKS} · ${weekTitle(w)}</p>
     <p class="mt-0.5 text-sm text-slate-700 dark:text-slate-300">${weekTip(w)}</p>
     ${dietBreakOn(date) && state.food.targets ? `<p class="mt-1 text-sm font-semibold text-amber-800 dark:text-amber-300">Diet break: eat at maintenance this week (${fmtKg(baseTargets(date).kcal)} kcal).</p>` : ''}
   </button>`;
+}
+
+/** "Paused" notice with the Unpause button (Train and Plan tabs). */
+function pausedBox(inCard) {
+  const x = openPause(), n = daysBetween(x.from, todayISO()) + 1;
+  return `<div class="${inCard ? 'mt-3' : 'mb-4'} rounded-2xl border border-amber-500/40 bg-amber-500/10 p-3">
+    <p class="text-xs font-bold uppercase tracking-wider text-amber-700 dark:text-amber-300">Programme paused · day ${n}</p>
+    <p class="mt-0.5 text-sm text-slate-700 dark:text-slate-300">Held at week ${x.week} since ${fmtDay(x.from)}. Nothing counts as missed. Fancy a session anyway? Start any routine and it’s logged as normal.</p>
+    <button class="btn-primary mt-3 w-full" data-action="prog-resume">Unpause</button>
+  </div>`;
+}
+
+/** Earliest day a pause can be backdated to: up to 4 weeks, after the last pause ended. */
+function pauseMin() {
+  const back = addDays(todayISO(), -28), last = progPauses().filter((x) => x.to).pop();
+  return [back, state.programme.start, last?.to || ''].sort().pop();
+}
+
+function progPauseModal() {
+  const today = todayISO();
+  return `${modalHead('Pause programme')}
+    <form id="prog-pause-form" class="space-y-3">
+      <p class="-mt-1 text-sm muted">Your programme stays on week ${progWeek(today)} until you unpause. The deloads and check-ins still to come move back with it, and no days count as missed.</p>
+      <label class="block"><span class="label">Paused from</span><input class="input" type="date" name="from" value="${today}" min="${pauseMin()}" max="${today}" required></label>
+      <p class="text-xs muted">Already been off a few days? Pick the first day you stopped.</p>
+      <button class="btn-primary w-full" type="submit">Pause</button>
+    </form>`;
+}
+
+function progResumeModal() {
+  const x = openPause(), today = todayISO(), auto = resumePlan(x, today), off = daysBetween(x.from, today);
+  const option = (w) => {
+    const plan = resumePlan(x, today, w);
+    return `<label class="flex items-start gap-3 rounded-xl bg-slate-100 p-3 dark:bg-slate-800/60">
+      <input type="radio" class="mt-0.5 h-5 w-5 accent-indigo-600" name="week" value="${w}" ${w === auto.resume ? 'checked' : ''}>
+      <span><span class="block font-semibold">${w === x.week ? `Carry on with week ${w}` : `Move on to week ${w}`}</span><span class="block text-xs muted">${weekTitle(w)} · runs to ${fmtDay(plan.ends)} · programme ends ${fmtDay(addDays(plan.anchor, PROG_WEEKS * 7 - 1))}</span></span>
+    </label>`;
+  };
+  return `${modalHead('Welcome back')}
+    <form id="prog-resume-form" class="space-y-3">
+      <p class="-mt-1 text-sm muted">${off ? `Paused for ${off} day${off === 1 ? '' : 's'}. ` : ''}You’d done ${auto.trained} of ${trainingDaysPerWeek()} sessions in week ${x.week} when you paused.</p>
+      ${off ? option(x.week) + (auto.canMoveOn ? option(x.week + 1) : '') : '<p class="text-sm">You paused today, so unpausing just undoes it.</p>'}
+      ${off >= 7 ? '<p class="rounded-xl bg-amber-500/10 p-3 text-sm text-amber-900 dark:text-amber-200">Targets are based on your last session before the break. If the first set feels heavier than it should, drop the weight and rate the RPE honestly: the next targets adjust.</p>' : ''}
+      <button class="btn-primary w-full" type="submit">Unpause</button>
+    </form>`;
 }
 
 function programmeCard() {
@@ -1531,7 +1627,7 @@ function programmeCard() {
       <button class="btn-primary mt-3 w-full" data-action="prog-setup">Set up programme</button>
     </section>`;
   }
-  const w = progWeek(today), done = today > progEnd();
+  const w = progWeek(today), paused = openPause(), done = !paused && today > progEnd();
   const shown = w || (done ? PROG_WEEKS + 1 : 0);
   const cells = Array.from({ length: PROG_WEEKS }, (_, i) => {
     const n = i + 1, deload = n % 4 === 0;
@@ -1560,12 +1656,13 @@ function programmeCard() {
   return `<section class="card mb-4">
     <div class="flex items-center justify-between gap-2">
       <p class="text-xs font-bold uppercase tracking-wider text-indigo-600 dark:text-indigo-300">12-week programme</p>
-      <button class="link text-xs" data-action="prog-end">${done ? 'Close' : 'End early'}</button>
+      <span class="flex gap-4">${w && !paused ? '<button class="link text-xs" data-action="prog-pause">Pause</button>' : ''}<button class="link text-xs" data-action="prog-end">${done ? 'Close' : 'End early'}</button></span>
     </div>
     ${head}
+    ${paused ? pausedBox(true) : ''}
     <div class="mt-3 grid grid-cols-12 gap-1">${cells}</div>
     <p class="mt-1 flex flex-wrap gap-x-3 text-[11px] muted">${[1, 2, 3].map((b) => `<span><span class="inline-block h-2 w-2 rounded-full ${BLOCKS[b].dot}"></span> ${BLOCKS[b].name}</span>`).join('')}<span><span class="inline-block h-2 w-2 rounded-full bg-amber-500"></span> Deload</span><span>● check-in</span></p>
-    ${w ? `<p class="mt-3 rounded-xl bg-slate-100 p-3 text-sm dark:bg-slate-800/60">${weekTip(w)}</p>
+    ${w && !paused ? `<p class="mt-3 rounded-xl bg-slate-100 p-3 text-sm dark:bg-slate-800/60">${weekTip(w)}</p>
       <p class="mt-2 text-sm"><span class="muted">This week:</span> <b>${trained}</b><span class="muted"> of ${planned} planned session${planned === 1 ? '' : 's'} done</span></p>` : ''}
     <button class="mt-2 block w-full text-left text-sm" data-action="prog-main"><span class="muted">Main lifts:</span> ${mains.length ? mains.map((e) => esc(e.name)).join(', ') : '<span class="muted">none</span>'} <span class="link text-xs">Change</span></button>
     ${pct !== null ? `<div class="mt-3">
@@ -1573,7 +1670,7 @@ function programmeCard() {
       <div class="mt-1 h-2 overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800"><div class="h-full rounded-full bg-emerald-500" style="width:${Math.max(1, pct)}%"></div></div>
     </div>` : ''}
     ${due ? `<button class="btn-primary mt-3 w-full" data-action="prog-checkin" data-week="${due}">Do your week ${due} check-in</button>`
-      : next ? `<p class="mt-3 text-sm muted">Next check-in: <b class="text-slate-900 dark:text-slate-100">end of week ${next}</b> (${fmtDay(checkinDate(next))})</p>` : ''}
+      : next ? `<p class="mt-3 text-sm muted">Next check-in: <b class="text-slate-900 dark:text-slate-100">end of week ${next}</b> (${fmtDay(checkinDate(next))}${paused ? ' if you’re back today' : ''})</p>` : ''}
     ${p.checkins.length ? `<div class="mt-3 flex flex-wrap gap-2">${p.checkins.map((c) => `<button class="chip" data-action="prog-review" data-week="${c.week}">${c.week ? `Week ${c.week}` : 'Start'} · ${fmtShort(c.date)}</button>`).join('')}</div>` : ''}
     ${done && !due ? `<button class="btn-primary mt-3 w-full" data-action="prog-setup">Start the next 12 weeks</button>` : ''}
   </section>`;
@@ -2518,7 +2615,7 @@ function planTable(start) {
     const vol = {};
     done.forEach((h) => Object.entries(exById(h.exerciseId)?.muscles || {}).forEach(([m, f]) => { if (f === 1) vol[m] = (vol[m] || 0) + h.sets.length; }));
     const doneName = Object.keys(vol).sort((a, b) => vol[b] - vol[a]).slice(0, 2).join(' & ') || 'Workout';
-    const status = { done: '<span class="text-emerald-600 dark:text-emerald-400">Done ✓</span>', missed: '<span class="text-rose-600 dark:text-rose-400">Missed</span>', planned: d === today ? '<span class="text-indigo-600 dark:text-indigo-400">Today</span>' : '<span class="muted">—</span>', rest: '<span class="muted">Rest</span>' }[st];
+    const status = { done: '<span class="text-emerald-600 dark:text-emerald-400">Done ✓</span>', missed: '<span class="text-rose-600 dark:text-rose-400">Missed</span>', planned: d === today ? '<span class="text-indigo-600 dark:text-indigo-400">Today</span>' : '<span class="muted">—</span>', rest: `<span class="muted">${isPaused(d) ? 'Paused' : 'Rest'}</span>` }[st];
     return `<button class="grid w-full grid-cols-[3.25rem_1fr_4.25rem] items-center gap-2 px-3 py-2.5 text-left transition active:bg-slate-100 dark:active:bg-slate-800 ${d === today ? 'bg-indigo-500/10' : ''} ${st === 'rest' ? 'opacity-60' : ''}" data-action="open-day" data-date="${d}">
       <span><span class="block text-sm font-bold">${name}</span><span class="block text-[11px] muted">${parseISO(d).getDate()} ${parseISO(d).toLocaleDateString('en-GB', { month: 'short' })}</span></span>
       <span class="min-w-0">
@@ -2593,7 +2690,7 @@ function docView() {
         <tr><td class="${td}"><b>2 · Build</b><span class="block text-xs muted">Wk 5–7</span></td><td class="${td}">+1 set × 8–12</td><td class="${td}">sets × 8–12</td><td class="${td} text-right">8 → 9</td></tr>
         <tr><td class="${td}"><b>3 · Strength</b><span class="block text-xs muted">Wk 9–11</span></td><td class="${td}">sets × 5–8 · rest 2½ min+</td><td class="${td}">sets × 8–12</td><td class="${td} text-right">8 → 9</td></tr>
         <tr><td class="${td}"><b>Deload</b><span class="block text-xs muted">Wk 4, 8, 12</span></td><td class="${td}" colspan="2">Half the sets, about 10% lighter${state.food.prefs.dietBreak ? ', calories at maintenance' : ''}. Optional rep-max test on main lifts in week 12.</td><td class="${td} text-right">≤ 7</td></tr></table>
-      <p class="mt-2 text-xs muted">“sets” = the sets in your routine. Deload weeks start ${[4, 8, 12].map((k) => fmtShort(addDays(p.start, (k - 1) * 7))).join(', ')}.</p>`;
+      <p class="mt-2 text-xs muted">“sets” = the sets in your routine. Deload weeks start ${[4, 8, 12].map((k) => fmtShort(addDays(checkinDate(k), -6))).join(', ')}.${openPause() ? ' <b>Programme paused:</b> dates still to come assume you’re back today, and move on until you unpause.' : ''}</p>`;
   } else {
     html += lead('No 12-week programme is running, so every week uses your routines’ own rep ranges. Setting one up adds three blocks (base, build, strength) with deloads and check-ins.') + '<button class="btn-primary mt-3 w-full" data-action="prog-setup">Set up programme</button>';
   }
@@ -3185,7 +3282,7 @@ function homeTraining(today) {
     body = `<div class="min-w-0"><p class="eyebrow">Today’s training${dl ? ' · deload' : ''}</p><p class="mt-1 truncate text-2xl font-light tracking-tight">${esc(r.name.replace(/^\d+\s*·\s*/, ''))}</p><p class="text-[13px] muted">${n} exercises · ~${sessionMinutes(r, today, dl)} min${last ? ` · last time ${last} min` : ''}</p></div><button class="btn-primary shrink-0 px-5 py-2.5" data-action="start-routine" data-id="${r.id}">Start</button>`;
   } else {
     const next = [1, 2, 3, 4, 5, 6].map((i) => addDays(today, i)).find((x) => plannedRoutine(x));
-    body = `<div class="min-w-0"><p class="eyebrow">Today’s training</p><p class="mt-1 text-2xl font-light tracking-tight">Rest day</p><p class="text-[13px] muted">${next ? `Next: ${esc(plannedRoutine(next).name.replace(/^\d+\s*·\s*/, ''))} on ${parseISO(next).toLocaleDateString('en-GB', { weekday: 'long' })}` : 'Recover well.'}</p></div><button class="btn-ghost shrink-0 px-4 py-2.5 text-sm" data-action="nav" data-view="today">Train</button>`;
+    body = `<div class="min-w-0"><p class="eyebrow">Today’s training</p><p class="mt-1 text-2xl font-light tracking-tight">${isPaused(today) ? 'Paused' : 'Rest day'}</p><p class="text-[13px] muted">${next ? `Next: ${esc(plannedRoutine(next).name.replace(/^\d+\s*·\s*/, ''))} on ${parseISO(next).toLocaleDateString('en-GB', { weekday: 'long' })}` : isPaused(today) ? 'Programme on hold.' : 'Recover well.'}</p></div><button class="btn-ghost shrink-0 px-4 py-2.5 text-sm" data-action="nav" data-view="today">Train</button>`;
   }
   return `<section class="card mt-3 flex items-center justify-between gap-3">${body}</section>`;
 }
@@ -3375,7 +3472,7 @@ One "food" line per item. Numbers only, no units. Leave out lines you don't need
 
 function claudeSummary(scope) {
   const today = todayISO(), L = [];
-  L.push(`My Overload app · ${fmtDay(today)}${state.programme && progWeek(today) ? ` · programme week ${progWeek(today)} of ${PROG_WEEKS}${isDeloadWeek(today) ? ' (deload)' : ''}` : ''}`);
+  L.push(`My Overload app · ${fmtDay(today)}${state.programme && progWeek(today) ? ` · programme week ${progWeek(today)} of ${PROG_WEEKS}${isPaused(today) ? ' (paused)' : isDeloadWeek(today) ? ' (deload)' : ''}` : ''}`);
   const got = garminOn() && latestScoreDay();
   if (got) {
     const t = gDay(got.date);
@@ -3640,7 +3737,7 @@ function monthCard() {
     if (allGood) foodGood++;
     if (trained && allGood) both++;
     if (state.food.weights[d] != null) weighs++;
-    const gymBox = trained ? 'bg-emerald-500' : planned && d < today && d >= firstLog ? 'bg-rose-500/30' : planned && d >= today ? plateColor(planned) + ' opacity-60' : 'bg-slate-200 dark:bg-slate-800';
+    const gymBox = trained ? 'bg-emerald-500' : planned && d < today && !isPaused(d) && d >= firstLog ? 'bg-rose-500/30' : planned && d >= today ? plateColor(planned) + ' opacity-60' : 'bg-slate-200 dark:bg-slate-800';
     const foodBox = f ? `<span class="flex h-2 overflow-hidden rounded-sm"><span class="flex-1 ${tone[f.kcal]}"></span><span class="flex-1 ${tone[f.protein]}"></span></span>`
       : `<span class="block h-2 rounded-sm ${inProgress ? 'border border-dashed border-slate-400 dark:border-slate-500' : 'bg-slate-200 dark:bg-slate-800'}"></span>`;
     return `<div class="flex min-w-0 flex-col gap-1 rounded-lg p-1 ${d === today ? 'ring-2 ring-slate-900 dark:ring-slate-100' : ''} ${future ? 'opacity-40' : ''}">
@@ -4226,7 +4323,7 @@ function renderModal() {
   if (!(modal?.type === 'food' && modal.step === 'scan')) stopScanner();
   if (!modal) { box.classList.add('hidden'); box.classList.remove('flex'); return; }
   if (modal.type === 'food' && modal.step === 'scan' && scanner) return; // keep the live camera view
-  const body = { day: () => dayModal(modal.date), summary: summaryModal, swap: swapModal, library: libraryModal, food: foodModal, 'food-setup': foodSetupModal, weight: weightModal, measures: measuresModal, plates: platesModal, 'prog-setup': progSetupModal, 'prog-checkin': progCheckinModal, 'prog-review': progReviewModal, 'prog-main': progMainModal, journey: journeyModal, 'macro-calc': macroCalcModal, breakdown: breakdownModal, metric: metricModal, claude: claudeModal, tabs: tabsModal, garmin: garminModal }[modal.type];
+  const body = { day: () => dayModal(modal.date), summary: summaryModal, swap: swapModal, library: libraryModal, food: foodModal, 'food-setup': foodSetupModal, weight: weightModal, measures: measuresModal, plates: platesModal, 'prog-setup': progSetupModal, 'prog-checkin': progCheckinModal, 'prog-review': progReviewModal, 'prog-main': progMainModal, 'prog-pause': progPauseModal, 'prog-resume': progResumeModal, journey: journeyModal, 'macro-calc': macroCalcModal, breakdown: breakdownModal, metric: metricModal, claude: claudeModal, tabs: tabsModal, garmin: garminModal }[modal.type];
   document.getElementById('modal-body').innerHTML = body();
   document.querySelector('#modal-body [data-sel]')?.scrollIntoView({ block: 'nearest', inline: 'center' });
   box.classList.remove('hidden'); box.classList.add('flex');
@@ -4322,10 +4419,10 @@ function addFromLibrary() {
 
 function dayModal(date) {
   const r = plannedRoutine(date);
-  const weekly = routineById(state.schedule.weekly[dow(date)]);
+  const weekly = routineById(usualRoutineId(date));
   const overridden = state.schedule.overrides[date] !== undefined;
   const logged = state.history.filter((h) => h.date === date).map((h) => exById(h.exerciseId)?.name).filter(Boolean);
-  const statusText = { done: '✓ Workout logged', missed: 'Missed', planned: 'Planned', rest: 'Rest day' }[dayStatus(date)];
+  const statusText = { done: '✓ Workout logged', missed: 'Missed', planned: 'Planned', rest: isPaused(date) ? 'Programme paused' : 'Rest day' }[dayStatus(date)];
 
   return `<div class="mb-4 flex items-start justify-between gap-2">
       <div>
@@ -4754,7 +4851,7 @@ function trainingShift(gap, n) {
   return { training: Math.round((gap * (7 - n)) / 7), rest: -Math.round((gap * n) / 7) };
 }
 
-const dietBreakOn = (date) => !!state.food.prefs.dietBreak && isDeloadWeek(date);
+const dietBreakOn = (date) => !!state.food.prefs.dietBreak && isDeloadWeek(date) && !isPaused(date);
 
 /** Maintenance calories: the latest check-in estimate (last 5 weeks), else the formula. */
 function maintenanceKcal() {
@@ -4777,7 +4874,7 @@ function targetsFor(date) {
   if (!state.food.targets) return null;
   const t = baseTargets(date);
   const n = trainingDaysPerWeek(), pr = state.food.prefs;
-  if (!pr.trainingOn || n === 0 || n === 7) return { ...t, dayType: null, dayDelta: 0 };
+  if (!pr.trainingOn || n === 0 || n === 7 || isPaused(date)) return { ...t, dayType: null, dayDelta: 0 };
   const training = !!plannedRoutine(date) || state.history.some((h) => h.date === date);
   const d = trainingShift(pr.trainingGap, n)[training ? 'training' : 'rest'];
   return { ...t, kcal: t.kcal + d, carbs: Math.max(0, t.carbs + Math.round(d / 4)), dayType: training ? 'training' : 'rest', dayDelta: d };
@@ -6394,8 +6491,10 @@ document.addEventListener('click', (e) => {
     case 'prog-setup': modal = { type: 'prog-setup' }; renderModal(); return;
     case 'prog-checkin': modal = { type: 'prog-checkin', week: Number(btn.dataset.week) }; renderModal(); return;
     case 'prog-review': modal = { type: 'prog-review', week: Number(btn.dataset.week) }; renderModal(); return;
+    case 'prog-pause': modal = { type: 'prog-pause' }; renderModal(); return;
+    case 'prog-resume': modal = { type: 'prog-resume' }; renderModal(); return;
     case 'prog-end': {
-      const done = todayISO() > progEnd();
+      const done = !openPause() && todayISO() > progEnd();
       if (!done && !confirm('End the 12-week programme early? Your workouts and check-ins are kept.')) return;
       state.pastProgrammes.push({ ...state.programme, ended: todayISO() });
       state.programme = null;
@@ -6569,6 +6668,31 @@ function logBody(date, kg, waist) {
 }
 
 document.addEventListener('submit', (e) => {
+  if (e.target.id !== 'prog-pause-form' && e.target.id !== 'prog-resume-form') return;
+  e.preventDefault();
+  if (!state.programme) return;
+  const today = todayISO(), fd = new FormData(e.target), open = openPause();
+  const pauses = (state.programme.pauses = progPauses());
+  if (e.target.id === 'prog-pause-form') {
+    const from = String(fd.get('from') || today);
+    if (open || !progWeek(from) || from < pauseMin() || from > today) return toast('Pick a day in this programme, up to today');
+    pauses.push({ from, to: null, week: progWeek(from), resume: null, anchor: null });
+    toast('Programme paused');
+  } else if (open) {
+    if (open.from >= today) pauses.splice(pauses.indexOf(open), 1); // paused today: just undo it
+    else {
+      const plan = resumePlan(open, today, Number(fd.get('week')));
+      Object.assign(open, { to: today, resume: plan.resume, anchor: plan.anchor });
+    }
+    toast(`Welcome back · week ${progWeek(today)} of ${PROG_WEEKS}`);
+  }
+  if (state.draft) state.draft.pdl = isDeloadWeek(state.draft.date);
+  modal = null;
+  saveState();
+  render();
+});
+
+document.addEventListener('submit', (e) => {
   if (e.target.id === 'prog-form' || e.target.id === 'prog-ci-form') {
     e.preventDefault();
     const fd = new FormData(e.target), today = todayISO();
@@ -6579,7 +6703,7 @@ document.addEventListener('submit', (e) => {
     const c = { date: today, weight: kg, trend: trendAt(today, kg), waist };
     if (e.target.id === 'prog-form') {
       if (state.programme) state.pastProgrammes.push({ ...state.programme, ended: today });
-      state.programme = { id: uid(), start: String(fd.get('start')), goalKg: num('goal'), main: fd.getAll('main').map(String), checkins: [{ week: 0, ...c }] };
+      state.programme = { id: uid(), start: String(fd.get('start')), goalKg: num('goal'), main: fd.getAll('main').map(String), checkins: [{ week: 0, ...c }], pauses: [] };
       if (state.draft) state.draft.pdl = isDeloadWeek(state.draft.date);
       modal = null;
       toast('Programme started');
